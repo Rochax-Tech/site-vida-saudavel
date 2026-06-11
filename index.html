@@ -665,6 +665,64 @@
   <p>© 2025 Vida Saudável. Todos os direitos reservados.</p>
 </footer>
 
+<!-- EDIT MODAL -->
+<div id="edit-modal" style="display:none;position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,0.75);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px;">
+  <div style="background:#fff;border-radius:20px;width:100%;max-width:520px;max-height:90vh;overflow-y:auto;box-shadow:0 32px 80px rgba(0,0,0,0.4);">
+    <div style="padding:24px 28px 0;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #eee;padding-bottom:18px;margin-bottom:20px;">
+      <h2 style="font-family:'Playfair Display',serif;font-size:1.2rem;font-weight:700;color:#1b4332;">✏️ Editar Ebook</h2>
+      <button onclick="closeEditModal()" style="background:none;border:none;cursor:pointer;font-size:1.4rem;color:#5a6a62;">✕</button>
+    </div>
+    <div style="padding:0 28px 28px;">
+      <input type="hidden" id="edit-id"/>
+      <div class="form-group">
+        <label>Título *</label>
+        <input type="text" id="edit-titulo"/>
+      </div>
+      <div class="form-group">
+        <label>Descrição *</label>
+        <textarea id="edit-desc"></textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Preço (R$) *</label>
+          <input type="text" id="edit-preco"/>
+        </div>
+        <div class="form-group">
+          <label>Categoria</label>
+          <select id="edit-categoria">
+            <option value="Emagrecimento">Emagrecimento</option>
+            <option value="Musculação">Musculação</option>
+            <option value="Alimentação">Alimentação</option>
+            <option value="Saúde Mental">Saúde Mental</option>
+            <option value="Bem-estar">Bem-estar</option>
+            <option value="Outro">Outro</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Link de vendas (Kiwify) *</label>
+        <input type="url" id="edit-link"/>
+      </div>
+      <div class="form-group">
+        <label>Emoji</label>
+        <input type="text" id="edit-emoji" maxlength="4"/>
+      </div>
+      <div class="form-group">
+        <label>Capa — clique para trocar (opcional)</label>
+        <div id="edit-upload-area" style="border:2px dashed #95d5b2;border-radius:10px;padding:16px;text-align:center;cursor:pointer;" onclick="document.getElementById('edit-imagem-file').click()">
+          <div id="edit-upload-preview" style="display:none;margin-bottom:8px;">
+            <img id="edit-preview-img" style="max-height:100px;border-radius:8px;object-fit:cover;max-width:100%;" src="" alt="preview"/>
+          </div>
+          <div id="edit-upload-placeholder" style="font-size:0.82rem;color:#5a6a62;">🖼️ Clique para trocar a capa</div>
+        </div>
+        <input type="file" id="edit-imagem-file" accept="image/*" style="display:none" onchange="handleImageUpload(this,'edit-preview-img','edit-upload-preview','edit-upload-placeholder','edit-imagem')"/>
+        <input type="hidden" id="edit-imagem" value=""/>
+      </div>
+      <button class="btn-admin" onclick="salvarEdicao()">Salvar alterações</button>
+    </div>
+  </div>
+</div>
+
 <!-- ADMIN TRIGGER (discreto) -->
 <button class="admin-trigger" onclick="openAdmin()" title="Painel Admin">⚙️</button>
 
@@ -729,8 +787,19 @@
           <input type="url" id="f-link" placeholder="https://pay.kiwify.com.br/..."/>
         </div>
         <div class="form-group">
-          <label>URL da capa (imagem) — opcional</label>
-          <input type="url" id="f-imagem" placeholder="https://... (deixe vazio para ícone padrão)"/>
+          <label>Capa do ebook — opcional</label>
+          <div id="upload-area" style="border:2px dashed #95d5b2;border-radius:10px;padding:20px;text-align:center;cursor:pointer;transition:background .2s;" onclick="document.getElementById('f-imagem-file').click()" ondragover="event.preventDefault();this.style.background='#f0faf5'" ondragleave="this.style.background=''" ondrop="handleDrop(event)">
+            <div id="upload-preview" style="display:none;margin-bottom:10px">
+              <img id="preview-img" style="max-height:120px;border-radius:8px;object-fit:cover;max-width:100%;" src="" alt="preview"/>
+            </div>
+            <div id="upload-placeholder">
+              <div style="font-size:2rem;margin-bottom:6px">🖼️</div>
+              <div style="font-size:0.85rem;color:#5a6a62;font-weight:500">Clique ou arraste a imagem aqui</div>
+              <div style="font-size:0.75rem;color:#aaa;margin-top:4px">JPG, PNG ou WEBP</div>
+            </div>
+          </div>
+          <input type="file" id="f-imagem-file" accept="image/*" style="display:none" onchange="handleImageUpload(this, 'preview-img', 'upload-preview', 'upload-placeholder', 'f-imagem')"/>
+          <input type="hidden" id="f-imagem" value=""/>
         </div>
         <div class="form-group">
           <label>Emoji do ebook</label>
@@ -755,6 +824,7 @@
   import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, orderBy, query }
     from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
 
+
   // ══════════════════════════════════════════
   //  🔧 CONFIGURAÇÃO FIREBASE — preencha aqui
   // ══════════════════════════════════════════
@@ -769,6 +839,7 @@
 
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
+
 
   const ADMIN_PASS = "vidasaudavel2025";
 
@@ -829,6 +900,33 @@
     grid.appendChild(card);
   }
 
+  // ── Base64 image handler
+  window.handleImageUpload = function(input, previewId, previewWrapId, placeholderId, hiddenId) {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      document.getElementById(previewId).src = e.target.result;
+      document.getElementById(previewWrapId).style.display = 'block';
+      document.getElementById(placeholderId).style.display = 'none';
+      if (hiddenId) document.getElementById(hiddenId).value = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.handleDrop = function(e) {
+    e.preventDefault();
+    document.getElementById('upload-area').style.background = '';
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) {
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      const input = document.getElementById('f-imagem-file');
+      input.files = dt.files;
+      handleImageUpload(input, 'preview-img', 'upload-preview', 'upload-placeholder', 'f-imagem');
+    }
+  };
+
   // ── Salvar ebook
   window.salvarEbook = async function() {
     const titulo = document.getElementById('f-titulo').value.trim();
@@ -836,27 +934,109 @@
     const preco = document.getElementById('f-preco').value.trim();
     const link = document.getElementById('f-link').value.trim();
     const categoria = document.getElementById('f-categoria').value;
-    const imagem = document.getElementById('f-imagem').value.trim();
     const emoji = document.getElementById('f-emoji').value.trim() || '📗';
+    const imagem = document.getElementById('f-imagem').value.trim();
+    const fileInput = document.getElementById('f-imagem-file');
 
     if (!titulo || !descricao || !preco || !link) {
       alert('Preencha os campos obrigatórios (*)');
       return;
     }
+
+    const btn = document.querySelector('#tab-add .btn-admin');
+    btn.textContent = 'Salvando...';
+    btn.disabled = true;
+
     try {
       await addDoc(collection(db, "ebooks"), {
         titulo, descricao, preco, link, categoria, imagem, emoji,
         criadoEm: new Date()
       });
       alert('✅ Ebook adicionado com sucesso!');
-      ['f-titulo','f-desc','f-preco','f-link','f-imagem','f-emoji'].forEach(id => document.getElementById(id).value = '');
+      ['f-titulo','f-desc','f-preco','f-link','f-emoji','f-imagem'].forEach(id => document.getElementById(id).value = '');
+      fileInput.value = '';
+      document.getElementById('upload-preview').style.display = 'none';
+      document.getElementById('upload-placeholder').style.display = 'block';
       await carregarEbooks();
     } catch(e) {
-      alert('Erro ao salvar. Verifique as configurações do Firebase.');
+      console.error(e);
+      alert('Erro ao salvar: ' + e.message);
+    } finally {
+      btn.textContent = 'Adicionar Ebook';
+      btn.disabled = false;
     }
   };
 
   // ── Listar no painel
+  // ── Edit modal
+  window.abrirEdicao = function(id, data) {
+    document.getElementById('edit-id').value = id;
+    document.getElementById('edit-titulo').value = data.titulo || '';
+    document.getElementById('edit-desc').value = data.descricao || '';
+    document.getElementById('edit-preco').value = data.preco || '';
+    document.getElementById('edit-link').value = data.link || '';
+    document.getElementById('edit-emoji').value = data.emoji || '📗';
+    document.getElementById('edit-imagem').value = data.imagem || '';
+    // Set categoria
+    const sel = document.getElementById('edit-categoria');
+    for (let i = 0; i < sel.options.length; i++) {
+      if (sel.options[i].value === data.categoria) { sel.selectedIndex = i; break; }
+    }
+    // Show existing image
+    if (data.imagem) {
+      document.getElementById('edit-preview-img').src = data.imagem;
+      document.getElementById('edit-upload-preview').style.display = 'block';
+      document.getElementById('edit-upload-placeholder').style.display = 'none';
+    } else {
+      document.getElementById('edit-upload-preview').style.display = 'none';
+      document.getElementById('edit-upload-placeholder').style.display = 'block';
+    }
+    const modal = document.getElementById('edit-modal');
+    modal.style.display = 'flex';
+  };
+
+  window.closeEditModal = function() {
+    document.getElementById('edit-modal').style.display = 'none';
+    document.getElementById('edit-imagem-file').value = '';
+  };
+
+  window.salvarEdicao = async function() {
+    const id = document.getElementById('edit-id').value;
+    const titulo = document.getElementById('edit-titulo').value.trim();
+    const descricao = document.getElementById('edit-desc').value.trim();
+    const preco = document.getElementById('edit-preco').value.trim();
+    const link = document.getElementById('edit-link').value.trim();
+    const categoria = document.getElementById('edit-categoria').value;
+    const emoji = document.getElementById('edit-emoji').value.trim() || '📗';
+    const imagem = document.getElementById('edit-imagem').value.trim();
+
+    if (!titulo || !descricao || !preco || !link) {
+      alert('Preencha os campos obrigatórios!');
+      return;
+    }
+
+    const btn = document.querySelector('#edit-modal .btn-admin');
+    btn.textContent = 'Salvando...';
+    btn.disabled = true;
+
+    try {
+      const { updateDoc } = await import("https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js");
+      await updateDoc(doc(db, "ebooks", id), {
+        titulo, descricao, preco, link, categoria, emoji, imagem
+      });
+      alert('✅ Ebook atualizado!');
+      closeEditModal();
+      await carregarEbooks();
+      await carregarListaAdmin();
+    } catch(e) {
+      console.error(e);
+      alert('Erro ao atualizar: ' + e.message);
+    } finally {
+      btn.textContent = 'Salvar alterações';
+      btn.disabled = false;
+    }
+  };
+
   window.carregarListaAdmin = async function() {
     const container = document.getElementById('admin-ebooks-list');
     try {
@@ -868,11 +1048,14 @@
         const item = document.createElement('div');
         item.className = 'admin-ebook-item';
         item.innerHTML = `
-          <div class="admin-ebook-info">
-            <h4>${d.data().titulo}</h4>
+          <div class="admin-ebook-info" style="flex:1;min-width:0;">
+            <h4 style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${d.data().titulo}</h4>
             <p>R$${d.data().preco} · ${d.data().categoria}</p>
           </div>
-          <button class="btn-delete" onclick="excluirEbook('${d.id}')">Excluir</button>`;
+          <div style="display:flex;gap:8px;flex-shrink:0;">
+            <button class="btn-delete" style="background:#f0f7f4;color:#1b4332;border-color:#c3e6d8;" onclick="abrirEdicao('${d.id}', ${JSON.stringify(d.data()).replace(/'/g, "\'")})">✏️ Editar</button>
+            <button class="btn-delete" onclick="excluirEbook('${d.id}')">🗑️ Excluir</button>
+          </div>`;
         container.appendChild(item);
       });
     } catch(e) {
